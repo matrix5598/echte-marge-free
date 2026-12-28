@@ -20,6 +20,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import sys
+
+__version__ = "1.1.0"
 
 # Example presets only. Commission in % of the gross selling price, fixed fee in EUR per order.
 PRESETS = {
@@ -49,8 +53,14 @@ def calc(price: float, cost: float, vat: float, commission: float, fixed: float,
             "profit": round(profit, 2), "margin_pct": round(margin, 1), "light": light}
 
 
+class Unreachable(ValueError):
+    pass
+
+
 def price_for_margin(target: float, **kw) -> float:
     lo, hi = 0.01, 100000.0
+    if calc(hi, **kw)["margin_pct"] < target:
+        raise Unreachable(f"a margin of {target:g} % is not reachable with these fees")
     for _ in range(80):
         mid = (lo + hi) / 2
         if calc(mid, **kw)["margin_pct"] < target:
@@ -76,22 +86,50 @@ def show(title: str, r: dict) -> None:
     print(f"  {'Profit per unit':<24}{eur(r['profit']):>12}   {r['light']} {r['margin_pct']} % margin")
 
 
+def money(v: str) -> float:
+    """A finite, non-negative amount (rejects nan, inf and negative numbers)."""
+    try:
+        x = float(v.replace(",", ".")) if isinstance(v, str) else float(v)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {v!r}")
+    if not math.isfinite(x) or x < 0 or x > 1_000_000:
+        raise argparse.ArgumentTypeError(f"must be between 0 and 1,000,000: {v!r}")
+    return x
+
+
+def percent(v: str) -> float:
+    x = money(v)
+    if x >= 100:
+        raise argparse.ArgumentTypeError(f"must be below 100: {v!r}")
+    return x
+
+
+def setup_console() -> None:
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles: never crash on emoji or box characters
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main() -> None:
+    setup_console()
     ap = argparse.ArgumentParser(description="Real profit per unit for German marketplaces.")
-    ap.add_argument("--price", type=float, help="selling price gross (incl. VAT) in EUR")
-    ap.add_argument("--cost", type=float, required=True, help="purchase cost per unit net")
+    ap.add_argument("--version", action="version", version=f"echte-marge-free {__version__}")
+    ap.add_argument("--price", type=money, help="selling price gross (incl. VAT) in EUR")
+    ap.add_argument("--cost", type=money, required=True, help="purchase cost per unit net")
     ap.add_argument("--market", choices=sorted(PRESETS), default="amazon")
     ap.add_argument("--compare", action="store_true", help="compare all marketplaces")
-    ap.add_argument("--vat", type=float, default=19.0, help="VAT rate in %% (19 or 7)")
-    ap.add_argument("--commission", type=float, help="override commission %%")
-    ap.add_argument("--fixed", type=float, help="override fixed fee per order in EUR")
-    ap.add_argument("--ship", type=float, default=0.0, help="shipping cost net")
-    ap.add_argument("--pack", type=float, default=0.0, help="packaging cost net")
-    ap.add_argument("--returns", type=float, default=0.0, help="return rate in %%")
-    ap.add_argument("--return-cost", type=float, default=5.0, help="cost per return net")
-    ap.add_argument("--ads", type=float, default=0.0, help="ad cost per unit")
+    ap.add_argument("--vat", type=percent, default=19.0, help="VAT rate in %% (19 or 7)")
+    ap.add_argument("--commission", type=percent, help="override commission %%")
+    ap.add_argument("--fixed", type=money, help="override fixed fee per order in EUR")
+    ap.add_argument("--ship", type=money, default=0.0, help="shipping cost net")
+    ap.add_argument("--pack", type=money, default=0.0, help="packaging cost net")
+    ap.add_argument("--returns", type=percent, default=0.0, help="return rate in %%")
+    ap.add_argument("--return-cost", type=money, default=5.0, help="cost per return net")
+    ap.add_argument("--ads", type=money, default=0.0, help="ad cost per unit")
     ap.add_argument("--kleinunternehmer", action="store_true", help="not VAT registered (§19 UStG)")
-    ap.add_argument("--target", type=float, help="target margin %% -> print the needed price")
+    ap.add_argument("--target", type=percent, help="target margin %% -> print the needed price")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
 
@@ -107,7 +145,13 @@ def main() -> None:
     out = {}
     for m in markets:
         if a.target is not None:
-            p = price_for_margin(a.target, **kw(m))
+            try:
+                p = price_for_margin(a.target, **kw(m))
+            except Unreachable as e:
+                if not a.compare:
+                    ap.error(str(e))
+                out[m] = {"error": str(e)}
+                continue
             out[m] = {"price_for_target": p, **calc(p, **kw(m))}
         elif a.price is not None:
             out[m] = calc(a.price, **kw(m))
@@ -117,6 +161,9 @@ def main() -> None:
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return
     for m, r in out.items():
+        if "error" in r:
+            print(f"\n  {PRESETS[m]['name']}: {r['error']}")
+            continue
         title = PRESETS[m]["name"] + (f"  ·  price for {a.target:g} % margin: {eur(r['price_for_target'])}" if a.target is not None else "")
         show(title, r)
     print("\n  Fee presets are examples. Check your category's current fees.")
