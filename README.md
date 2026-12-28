@@ -26,13 +26,22 @@ A free profit calculator for German marketplace sellers: VAT 19 % / 7 %, commiss
 
 ## Quick start
 
+macOS / Linux:
 ```bash
-curl -O https://raw.githubusercontent.com/matrix5598/echte-marge-free/main/echte_marge.py
+curl -fsSLO https://raw.githubusercontent.com/matrix5598/echte-marge-free/v1.1.0/echte_marge.py
 
 python3 echte_marge.py --price 24.99 --cost 7.50 --ship 3.90 --market amazon   # one marketplace
 python3 echte_marge.py --price 24.99 --cost 7.50 --ship 3.90 --compare         # all side by side
 python3 echte_marge.py --cost 7.50 --ship 3.90 --market ebay --target 25       # price for 25 % margin
 ```
+
+Windows (PowerShell):
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/matrix5598/echte-marge-free/v1.1.0/echte_marge.py -OutFile echte_marge.py
+py -3 echte_marge.py --price 24.99 --cost 7.50 --ship 3.90 --market amazon
+```
+
+Download a tagged version (`v1.1.0`) instead of `main`, so the file cannot change under you. Decimal commas work too (`--price 24,99`).
 
 All options: `--vat 7`, `--commission 8 --fixed 0.35` (your category's real fees), `--pack`, `--returns 5 --return-cost 6`, `--ads 1.20`, `--kleinunternehmer`, `--json`.
 
@@ -54,12 +63,22 @@ All options: `--vat 7`, `--commission 8 --fixed 0.35` (your category's real fees
 
 ## Use it as a Claude Code skill
 
+macOS / Linux:
 ```bash
 mkdir -p ~/.claude/skills/echte-marge
 cp SKILL.md echte_marge.py ~/.claude/skills/echte-marge/
 ```
+Windows (PowerShell):
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.claude\skills\echte-marge" | Out-Null
+Copy-Item SKILL.md, echte_marge.py "$env:USERPROFILE\.claude\skills\echte-marge\"
+```
 
 Then ask: *"Is this product profitable on Amazon at 24.99 if I buy it for 7.50?"*
+
+## Security
+
+Runs offline, reads and writes no files, accepts only numbers. See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Feedback
 
@@ -71,6 +90,10 @@ Missing a marketplace or a cost type? Open an [issue](../../issues). Using it fo
 - 🧩 [Free Claude Code skills](https://github.com/matrix5598/claude-code-skills-free)
 - 🔒 [Firebase Security Check](https://github.com/matrix5598/firebase-security-check)
 - ⏱️ [Claude Limit Tracker](https://github.com/matrix5598/claude-limit-tracker)
+
+## Deutsch
+
+Kostenloser Gewinnrechner für Händler auf Amazon.de, eBay.de, OTTO und Kaufland: Umsatzsteuer 19 % / 7 %, Provision, Fixgebühren, Versand, Verpackung, Retouren und Werbung. Läuft offline unter macOS, Linux und Windows (`py -3 echte_marge.py ...`). Version 1.1.0 prüft alle Eingaben (keine negativen Werte, kein `nan`), meldet unerreichbare Zielmargen sauber und stürzt in der Windows-Konsole nicht mehr ab. Die Gebühren sind Beispiele, bitte die aktuellen Werte deiner Kategorie eintragen.
 
 Not tax advice. Check your numbers with your tax advisor.
 
